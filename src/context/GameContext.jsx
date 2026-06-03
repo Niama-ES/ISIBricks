@@ -14,7 +14,8 @@ export function GameProvider({ children }) {
   const [penalties, setPenalties] = useState(0);
   const [stageScores, setStageScores] = useState({}); // { stageNum: { errors: 0, completed: false } }
   const [gameOver, setGameOver] = useState(false);
-  const [teamName, setTeamName] = useState("Votre équipe");
+  const [teamName,    setTeamName]    = useState("");
+  const [sessionCode, setSessionCode] = useState("");
   const intervalRef = useRef(null);
 
   // Démarrer le timer
@@ -106,6 +107,8 @@ export function GameProvider({ children }) {
         gameOver,
         teamName,
         setTeamName,
+        sessionCode,
+        setSessionCode,
         PENALTY_SECONDS,
       }}
     >

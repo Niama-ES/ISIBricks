@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useGame } from "../context/GameContext";
-import { submitScore, fetchScores, isConnected } from "../lib/leaderboard";
+import { submitScore, fetchSessionScores, isConnected } from "../lib/leaderboard";
 
 // ── Theme ─────────────────────────────────────────────────────────────────────
 const T = {
@@ -92,7 +92,7 @@ ORDER  BY revenue DESC`;
 
 // ── Component ─────────────────────────────────────────────────────────────────
 export default function Stage7Boss() {
-  const { stageScores, timeLeft, computeFinalScore, formatTime, teamName } = useGame();
+  const { stageScores, timeLeft, computeFinalScore, formatTime, teamName, sessionCode } = useGame();
 
   const [doneStep,      setDoneStep]      = useState(null);
   const [cardFlipped,   setCardFlipped]   = useState(false);
@@ -176,9 +176,9 @@ export default function Stage7Boss() {
 
     setFinalScore(score);
 
-    // Submit real score to Firebase immediately
-    if (isConnected()) {
-      submitScore({ teamName: displayName, score, accuracy: accScore, timeLeft, errors: totalErr });
+    // Submit to session-scoped Firebase (PUT = overwrites same team, no duplicates)
+    if (isConnected() && sessionCode) {
+      submitScore({ sessionCode, teamName: displayName, score, accuracyPts: accScore, timePts: timeScore, errors: totalErr, timeLeft });
     }
 
     // Simulated rivals for fallback leaderboard (only shown if no Firebase)
@@ -201,14 +201,13 @@ export default function Stage7Boss() {
   };
 
   const pollScores = useCallback(async () => {
-    const data = await fetchScores();
+    const data = await fetchSessionScores(sessionCode);
     if (data) {
       setLiveScores(data);
-      // Re-compute rank from live data
       const myIdx = data.findIndex(t => t.teamName === displayName);
       if (myIdx !== -1) setRank(myIdx + 1);
     }
-  }, [displayName]);
+  }, [displayName, sessionCode]);
 
   const handleCopyScore = () => {
     const code = `${displayName} | Score: ${finalScore} pts | Accuracy: ${dataAccuracy}% | Time: ${formatTime(timeLeft)}`;
@@ -406,111 +405,138 @@ export default function Stage7Boss() {
         </div>{/* /main */}
       </div>{/* /layout */}
 
-      {/* ══════════════════════════════════════════════════════════
-           FULL-SCREEN RESULTS — no sidebar, covers everything
-          ══════════════════════════════════════════════════════════ */}
+      {/* ══ PROFESSIONAL FULL-SCREEN RESULTS ══ */}
       {phase === "results" && results && (() => {
-        const displayList = (liveScores ?? results).map((t, i) => ({
-          ...t,
-          isMe: t.key === MY_TEAM_KEY || t.teamName === displayName,
-          rank: i + 1,
+        const list = (liveScores ?? results).map((t, i) => ({
+          ...t, isMe: t.key === MY_TEAM_KEY || t.teamName === displayName, pos: i,
         }));
-        const me = displayList.find(t => t.isMe) ?? { score: finalScore, rank };
-        const medals = ["🥇","🥈","🥉"];
-        const isWinner = me.rank === 1;
+        const me = list.find(t => t.isMe) ?? { score: finalScore, pos: rank - 1 };
+        const myRankNum = me.pos + 1;
+        const maxScore  = list[0]?.score || 100;
+        const top3      = list.slice(0, 3);
+        const podiumOrder   = [1, 0, 2];
+        const podiumHeights = [120, 160, 90];
+        const podiumColors  = ["#94A3B8","#F59E0B","#CD7F32"];
+        const podiumBg      = ["#F1F5F9","#FFFBEB","#FDF4EE"];
 
         return (
           <div style={S.fullScreen}>
 
-            {/* ── LEFT PANEL: rank + score ── */}
-            <div style={{
-              ...S.leftPanel,
-              background: isWinner
-                ? "linear-gradient(160deg,#0a2a1a 0%,#0B4D2E 60%,#0e3d20 100%)"
-                : "linear-gradient(160deg,#0F172A 0%,#1E293B 100%)",
-            }}>
-              {/* Faint delta watermark */}
-              <svg width="320" height="320" viewBox="0 0 13 13" fill="none"
-                style={{ position:"absolute", bottom:-60, right:-60, opacity:0.04 }}>
-                <path d="M6.5 1L12.5 11.5H.5L6.5 1Z" fill="white"/>
-              </svg>
-
-              <div style={S.leftInner}>
-                {/* ISIbricks logo top-left */}
-                <div style={S.resultsLogo}>
-                  <img src="/acmecorp-logo.png" alt="" style={{ width:28, height:28, objectFit:"contain" }} />
-                  <span style={{ color:"rgba(255,255,255,0.55)", fontSize:13, fontWeight:600 }}>ISIbricks</span>
-                </div>
-
-                <div style={{ flex:1, display:"flex", flexDirection:"column", justifyContent:"center", gap:16 }}>
-                  {/* Rank */}
-                  <div style={S.rankLabel}>
-                    {isWinner ? "🏆 1st Place" : `${me.rank}${rankSuffix(me.rank)} Place`}
-                  </div>
-
-                  {/* Team name */}
-                  <div style={S.heroTeamName}>{displayName}</div>
-
-                  {/* Message */}
-                  <div style={S.heroMsg}>
-                    {me.rank===1 && "Perfect pipeline — clean data, atomic transactions, optimized storage. Exactly how Delta Lake is meant to work."}
-                    {me.rank===2 && "So close — one cleaner pipeline and you'd have led the pack."}
-                    {me.rank===3 && "Top 3! A few errors cost you speed, but the foundation was solid."}
-                    {me.rank>=4  && "Pipeline errors slowed your query. Every mistake in data engineering compounds — clean data matters."}
-                  </div>
-                </div>
-
-                {/* Score */}
-                <div style={S.scoreDisplay}>
-                  <div style={S.scoreNum}>{me.score ?? finalScore}</div>
-                  <div style={S.scoreSub}>/ 100 pts</div>
-                </div>
-
-                {/* Share code */}
-                <div style={S.shareBox}>
-                  <div style={S.shareLabel}>
-                    {backendOn ? "🟢 Live leaderboard — auto-updating" : "Share your score with the facilitator"}
-                  </div>
-                  <div style={S.shareRow}>
-                    <code style={S.shareCode}>{scoreCode}</code>
-                    <button onClick={handleCopyScore} style={S.copyBtn}>{copied ? "✓" : "Copy"}</button>
-                  </div>
-                </div>
+            {/* Header bar */}
+            <div style={S.resultsHeader}>
+              <div style={S.resultsHeaderLeft}>
+                <img src="/acmecorp-logo.png" alt="" style={{ width:26,height:26,objectFit:"contain" }} />
+                <span style={S.resultsHeaderBrand}>ISIbricks · Delta Lake Adventure</span>
+              </div>
+              <div style={S.resultsHeaderCenter}>
+                {sessionCode && <span style={S.sessionBadge}>Session {sessionCode}</span>}
+              </div>
+              <div style={S.resultsHeaderRight}>
+                {backendOn
+                  ? <span style={S.livePill}>● Live</span>
+                  : <span style={{...S.livePill,background:T.bg,color:T.muted,border:`1px solid ${T.border}`}}>Offline</span>}
               </div>
             </div>
 
-            {/* ── RIGHT PANEL: leaderboard ── */}
-            <div style={S.rightPanel}>
-              <div style={S.lbHeader}>
-                <div style={S.lbTitle}>Leaderboard</div>
-                {backendOn && (
-                  <div style={S.liveChip}>● Live</div>
-                )}
+            {/* Your result banner */}
+            <div style={{...S.myBanner,
+              background: myRankNum===1 ? "linear-gradient(90deg,#0B4D2E,#16A34A)"
+                : myRankNum===2 ? "linear-gradient(90deg,#1E3A5F,#0052CC)"
+                : "linear-gradient(90deg,#1E293B,#334155)",
+            }}>
+              <div style={S.myBannerLeft}>
+                <span style={S.myBannerRank}>
+                  {myRankNum===1?"🏆":myRankNum===2?"🥈":myRankNum===3?"🥉":`#${myRankNum}`}
+                </span>
+                <div>
+                  <div style={S.myBannerName}>{displayName}</div>
+                  <div style={S.myBannerMsg}>
+                    {myRankNum===1 && "Perfect pipeline — exactly how Delta Lake is meant to work"}
+                    {myRankNum===2 && "So close — one cleaner pipeline and you'd have won"}
+                    {myRankNum===3 && "Top 3 — solid pipeline, a few errors cost you speed"}
+                    {myRankNum>=4  && "Every pipeline error compounds — clean data matters"}
+                  </div>
+                </div>
               </div>
+              <div style={S.myBannerScore}>
+                <div style={S.myBannerScoreNum}>{me.score ?? finalScore}</div>
+                <div style={S.myBannerScoreLbl}>/ 100 pts</div>
+              </div>
+            </div>
 
-              <div style={S.lbList}>
-                {displayList.map((team, i) => (
-                  <div key={team.name ?? team.teamName} style={{
-                    ...S.lbRow,
-                    background:  team.isMe ? T.blueBg : T.white,
-                    border:`1.5px solid ${team.isMe ? T.blueBd : T.border}`,
-                    transform:   team.isMe ? "scale(1.02)" : "scale(1)",
+            {/* Body */}
+            <div style={S.resultsBody}>
+
+              {/* Podium */}
+              {top3.length >= 2 && (
+                <div style={S.podiumWrap}>
+                  <div style={S.podiumTitle}>Top 3</div>
+                  <div style={S.podiumStage}>
+                    {podiumOrder.map(idx => {
+                      const team = top3[idx]; if (!team) return null;
+                      return (
+                        <div key={team.teamName} style={{display:"flex",flexDirection:"column",alignItems:"center",gap:8}}>
+                          <div style={{width:48,height:48,borderRadius:"50%",background:podiumColors[idx],display:"flex",alignItems:"center",justifyContent:"center",fontSize:22,boxShadow:`0 4px 16px ${podiumColors[idx]}55`}}>
+                            {idx===0?"🥇":idx===1?"🥈":"🥉"}
+                          </div>
+                          <div style={{fontSize:12,fontWeight:700,color:T.text,textAlign:"center",maxWidth:90,wordBreak:"break-word"}}>
+                            {team.teamName}{team.isMe&&<span style={S.youBadge}>YOU</span>}
+                          </div>
+                          <div style={{fontSize:14,fontWeight:800,color:podiumColors[idx],fontFamily:T.mono}}>{team.score} pts</div>
+                          <div style={{width:80,height:podiumHeights[idx],background:podiumBg[idx],border:`2px solid ${podiumColors[idx]}55`,borderRadius:"8px 8px 0 0",display:"flex",alignItems:"center",justifyContent:"center",fontSize:22,fontWeight:900,color:podiumColors[idx]}}>
+                            {idx+1}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Full rankings table */}
+              <div style={S.rankTable}>
+                <div style={S.rankTableTitle}>
+                  Full Rankings
+                  {backendOn && <span style={{fontSize:11,fontWeight:400,color:T.muted,marginLeft:8}}>· updates every 3s</span>}
+                </div>
+                <div style={S.rankTableHead}>
+                  <span style={{width:44,textAlign:"center"}}>#</span>
+                  <span style={{flex:1}}>Team</span>
+                  <span style={{width:90,textAlign:"right",fontSize:10}}>ACCURACY</span>
+                  <span style={{width:80,textAlign:"right",fontSize:10}}>TIME</span>
+                  <span style={{width:70,textAlign:"right"}}>SCORE</span>
+                </div>
+                {list.map((team, i) => (
+                  <div key={team.teamName+i} style={{
+                    ...S.rankRow,
+                    background:  team.isMe ? T.blueBg : i%2===0 ? T.white : T.bg,
+                    borderLeft:  `3px solid ${team.isMe ? T.blue : "transparent"}`,
+                    fontWeight:  team.isMe ? 700 : 400,
                   }}>
-                    <div style={S.lbMedal}>{medals[i] ?? `${i+1}.`}</div>
-                    <div style={{ ...S.lbName, fontWeight: team.isMe ? 800 : 500, color: team.isMe ? T.blue : T.text }}>
-                      {team.name ?? team.teamName}
-                      {team.isMe && <span style={S.youBadge}>YOU</span>}
+                    <span style={{...S.rankNum,color:i===0?"#F59E0B":i===1?"#94A3B8":i===2?"#CD7F32":T.muted}}>
+                      {i===0?"🥇":i===1?"🥈":i===2?"🥉":`${i+1}`}
+                    </span>
+                    <div style={{flex:1,display:"flex",flexDirection:"column",gap:4}}>
+                      <div style={{display:"flex",alignItems:"center",gap:8}}>
+                        <span style={{color:team.isMe?T.blue:T.text}}>{team.teamName}</span>
+                        {team.isMe&&<span style={S.youBadge}>YOU</span>}
+                      </div>
+                      <div style={{height:4,background:"#E8EBF0",borderRadius:2,overflow:"hidden",maxWidth:180}}>
+                        <div style={{height:"100%",width:`${Math.round((team.score/maxScore)*100)}%`,background:team.isMe?T.blue:"#CBD5E1",borderRadius:2,transition:"width 1s ease-out"}} />
+                      </div>
                     </div>
-                    <div style={{ ...S.lbScore, color: team.isMe ? T.blue : T.sub }}>
-                      {team.score} <span style={{ fontSize:11, fontWeight:400 }}>pts</span>
-                    </div>
+                    <span style={{width:90,textAlign:"right",fontSize:12,fontFamily:T.mono,color:T.muted}}>{team.accuracyPts??"-"} pts</span>
+                    <span style={{width:80,textAlign:"right",fontSize:12,fontFamily:T.mono,color:T.muted}}>{team.timePts??"-"} pts</span>
+                    <span style={{width:70,textAlign:"right",fontSize:16,fontWeight:800,fontFamily:T.mono,color:team.isMe?T.blue:T.text}}>{team.score}</span>
                   </div>
                 ))}
+                <div style={{padding:"10px 16px",fontSize:11,color:T.muted,fontFamily:T.mono,borderTop:`1px solid ${T.border}`}}>
+                  Score = accuracy (max 60 pts) + time remaining (max 40 pts) · max 100 pts
+                </div>
               </div>
-
-              {/* Footer */}
-              <div style={S.rfooter}>© 2024 ISIbricks Inc. · Delta Lake Adventure</div>
             </div>
+
+            <div style={S.rfooter}>© 2024 ISIbricks Inc. · Delta Lake Adventure</div>
           </div>
         );
       })()}
@@ -628,40 +654,45 @@ const S = {
   issuesTitle: { color:T.muted, fontSize:10, fontFamily:T.mono, textTransform:"uppercase", letterSpacing:"0.05em", marginBottom:4 },
   issueRow:    { padding:"8px 12px", borderRadius:6, border:"1px solid", fontSize:12, fontFamily:T.mono, display:"flex", alignItems:"center", gap:8 },
 
-  // ── FULL-SCREEN RESULTS (no sidebar) ──────────────────────────
-  fullScreen: { position:"fixed", inset:0, zIndex:700, display:"flex", animation:"fadeIn 0.4s ease-out" },
+  // ── PROFESSIONAL FULL-SCREEN RESULTS ──────────────────────────
+  fullScreen:    { position:"fixed", inset:0, zIndex:700, display:"flex", flexDirection:"column", background:T.bg, overflowY:"auto", animation:"fadeIn 0.35s ease-out" },
 
-  // Left dark panel — rank + score
-  leftPanel:  { width:"40%", minWidth:340, position:"relative", overflow:"hidden", display:"flex", flexDirection:"column" },
-  leftInner:  { position:"relative", zIndex:1, display:"flex", flexDirection:"column", height:"100%", padding:"32px 36px", gap:24 },
-  resultsLogo:{ display:"flex", alignItems:"center", gap:10 },
+  // Header bar
+  resultsHeader:      { display:"flex", alignItems:"center", padding:"14px 28px", background:T.white, borderBottom:`1px solid ${T.border}`, gap:16, flexShrink:0 },
+  resultsHeaderLeft:  { display:"flex", alignItems:"center", gap:10, flex:1 },
+  resultsHeaderBrand: { fontSize:13, fontWeight:600, color:T.sub },
+  resultsHeaderCenter:{ flex:1, display:"flex", justifyContent:"center" },
+  resultsHeaderRight: { flex:1, display:"flex", justifyContent:"flex-end" },
+  sessionBadge: { background:"#EEF2FF", color:"#4338CA", border:"1px solid #C7D2FE", borderRadius:20, padding:"4px 14px", fontSize:11, fontWeight:700, fontFamily:T.mono, letterSpacing:"0.1em" },
+  livePill:     { background:T.greenBg, color:T.green, border:`1px solid ${T.greenBd}`, borderRadius:20, padding:"4px 14px", fontSize:11, fontWeight:700, fontFamily:T.mono },
 
-  rankLabel:    { fontSize:13, fontWeight:700, fontFamily:T.mono, color:"rgba(255,255,255,0.5)", letterSpacing:"0.06em" },
-  heroTeamName: { fontSize:32, fontWeight:900, color:"#fff", letterSpacing:"-0.03em", lineHeight:1.1 },
-  heroMsg:      { fontSize:13, color:"rgba(255,255,255,0.55)", lineHeight:1.7, maxWidth:320 },
+  // Your result banner
+  myBanner:       { display:"flex", alignItems:"center", justifyContent:"space-between", padding:"24px 36px", flexShrink:0 },
+  myBannerLeft:   { display:"flex", alignItems:"center", gap:20 },
+  myBannerRank:   { fontSize:40, lineHeight:1 },
+  myBannerName:   { fontSize:24, fontWeight:900, color:"#fff", letterSpacing:"-0.025em" },
+  myBannerMsg:    { fontSize:13, color:"rgba(255,255,255,0.6)", marginTop:4 },
+  myBannerScore:  { textAlign:"right" },
+  myBannerScoreNum:{ fontSize:56, fontWeight:900, color:"#fff", fontFamily:T.mono, letterSpacing:"-0.04em", lineHeight:1 },
+  myBannerScoreLbl:{ fontSize:13, color:"rgba(255,255,255,0.4)", fontFamily:T.mono },
 
-  scoreDisplay: { display:"flex", alignItems:"baseline", gap:8 },
-  scoreNum:     { fontSize:72, fontWeight:900, color:"#fff", fontFamily:T.mono, letterSpacing:"-0.04em", lineHeight:1 },
-  scoreSub:     { fontSize:16, color:"rgba(255,255,255,0.35)", fontFamily:T.mono },
+  // Body
+  resultsBody: { display:"grid", gridTemplateColumns:"280px 1fr", gap:24, padding:"24px 28px", flex:1 },
 
-  shareBox:   { background:"rgba(255,255,255,0.05)", border:"1px solid rgba(255,255,255,0.1)", borderRadius:10, padding:"14px 16px", display:"flex", flexDirection:"column", gap:8 },
-  shareLabel: { color:"rgba(255,255,255,0.4)", fontSize:10, fontFamily:T.mono, textTransform:"uppercase", letterSpacing:"0.06em" },
-  shareRow:   { display:"flex", alignItems:"center", gap:10 },
-  shareCode:  { color:"#3FB950", fontFamily:T.mono, fontSize:14, fontWeight:700, flex:1 },
-  copyBtn:    { background:"rgba(255,255,255,0.1)", color:"rgba(255,255,255,0.7)", border:"1px solid rgba(255,255,255,0.2)", borderRadius:6, padding:"5px 14px", fontSize:11, fontFamily:T.mono, cursor:"pointer", fontWeight:700, flexShrink:0 },
+  // Podium
+  podiumWrap:  { background:T.white, border:`1px solid ${T.border}`, borderRadius:16, padding:"20px 16px", display:"flex", flexDirection:"column", gap:16, alignSelf:"flex-start" },
+  podiumTitle: { fontSize:11, fontWeight:700, color:T.muted, textTransform:"uppercase", letterSpacing:"0.1em", fontFamily:T.mono },
+  podiumStage: { display:"flex", alignItems:"flex-end", justifyContent:"center", gap:8 },
 
-  // Right white panel — leaderboard
-  rightPanel: { flex:1, background:T.white, display:"flex", flexDirection:"column", padding:"36px 44px", gap:20, overflowY:"auto" },
-  lbHeader:   { display:"flex", alignItems:"center", gap:12 },
-  lbTitle:    { fontSize:22, fontWeight:800, color:T.text, letterSpacing:"-0.02em", flex:1 },
-  liveChip:   { fontSize:11, fontWeight:700, fontFamily:T.mono, color:T.green, background:T.greenBg, border:`1px solid ${T.greenBd}`, borderRadius:20, padding:"3px 12px" },
-  lbList:     { display:"flex", flexDirection:"column", gap:8, flex:1 },
-  lbRow:      { display:"flex", alignItems:"center", gap:14, padding:"14px 18px", borderRadius:10, transition:"all 0.2s" },
-  lbMedal:    { fontSize:22, width:32, textAlign:"center", flexShrink:0 },
-  lbName:     { flex:1, fontSize:15, fontFamily:T.mono, display:"flex", alignItems:"center", gap:10 },
+  // Rankings table
+  rankTable:     { background:T.white, border:`1px solid ${T.border}`, borderRadius:16, overflow:"hidden", display:"flex", flexDirection:"column" },
+  rankTableTitle:{ padding:"16px 20px", fontSize:16, fontWeight:800, color:T.text, borderBottom:`1px solid ${T.border}`, display:"flex", alignItems:"center" },
+  rankTableHead: { display:"flex", alignItems:"center", gap:12, padding:"10px 16px", background:T.bg, borderBottom:`1px solid ${T.border}`, fontSize:10, fontWeight:700, color:T.muted, textTransform:"uppercase", letterSpacing:"0.07em", fontFamily:T.mono },
+  rankRow:       { display:"flex", alignItems:"center", gap:12, padding:"12px 16px", borderBottom:`1px solid ${T.border}`, transition:"background 0.15s" },
+  rankNum:       { width:44, textAlign:"center", fontSize:14, flexShrink:0 },
+
   youBadge:   { fontSize:9, fontWeight:700, background:T.blue, color:"#fff", borderRadius:4, padding:"2px 6px", letterSpacing:"0.05em" },
-  lbScore:    { fontSize:20, fontWeight:800, fontFamily:T.mono },
-  rfooter:    { fontSize:11, color:T.muted, fontFamily:T.mono, paddingTop:16, borderTop:`1px solid ${T.border}` },
+  rfooter:    { padding:"12px 28px", fontSize:11, color:T.muted, fontFamily:T.mono, background:T.white, borderTop:`1px solid ${T.border}`, flexShrink:0 },
 
   // Footer
   footer:     { display:"flex", alignItems:"center", gap:8, padding:"12px 24px 14px", borderTop:`1px solid ${T.border}`, flexShrink:0, marginTop:"auto" },

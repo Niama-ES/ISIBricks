@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useGame } from "../context/GameContext";
+import { generateSessionCode, createSession, sessionExists, isConnected } from "../lib/leaderboard";
 
 // ─── Design tokens ────────────────────────────────────────────────────────────
 const T = {
@@ -50,25 +51,56 @@ const RESOLUTION_STEPS = [
 
 // ─── Main component ───────────────────────────────────────────────────────────
 export default function Stage0Intro() {
-  const { setCurrentStage, startTimer, setTeamName } = useGame();
-  const [showAlert, setShowAlert]   = useState(false);
-  const [teamInput, setTeamInput]   = useState("");
-  const [teamError, setTeamError]   = useState(false);
-  const [loading,   setLoading]     = useState(false);
+  const { setCurrentStage, startTimer, setTeamName, setSessionCode } = useGame();
+  const [showAlert,    setShowAlert]    = useState(false);
+  const [teamInput,    setTeamInput]    = useState("");
+  const [codeInput,    setCodeInput]    = useState("");
+  const [teamError,    setTeamError]    = useState("");
+  const [codeError,    setCodeError]    = useState("");
+  const [loading,      setLoading]      = useState(false);
+  // Facilitator mode
+  const [facMode,      setFacMode]      = useState(false);
+  const [genCode,      setGenCode]      = useState("");
+  const [codeCreating, setCodeCreating] = useState(false);
+  const connected = isConnected();
 
   useEffect(() => {
     const t = setTimeout(() => setShowAlert(true), 2000);
     return () => clearTimeout(t);
   }, []);
 
-  const handleTakeOwnership = () => {
-    if (!teamInput.trim()) { setTeamError(true); return; }
+  // Facilitator: generate + create session
+  const handleCreateSession = async () => {
+    setCodeCreating(true);
+    const code = generateSessionCode();
+    if (connected) await createSession(code);
+    setGenCode(code);
+    setCodeCreating(false);
+  };
+
+  // Team: join session and start
+  const handleTakeOwnership = async () => {
+    let valid = true;
+    if (!teamInput.trim()) { setTeamError("Team name is required."); valid = false; }
+    if (connected && !codeInput.trim()) { setCodeError("Session code is required."); valid = false; }
+    if (!valid) return;
+
     setLoading(true);
-    setTimeout(() => {
-      setTeamName(teamInput.trim());
-      startTimer();
-      setCurrentStage(1);
-    }, 500);
+
+    // Validate session code exists (if online)
+    if (connected && codeInput.trim()) {
+      const exists = await sessionExists(codeInput.trim().toUpperCase());
+      if (!exists) {
+        setCodeError("Session not found. Ask your facilitator for the code.");
+        setLoading(false);
+        return;
+      }
+    }
+
+    setTeamName(teamInput.trim());
+    setSessionCode(connected ? codeInput.trim().toUpperCase() : "OFFLINE");
+    startTimer();
+    setCurrentStage(1);
   };
 
   return (
@@ -197,32 +229,86 @@ export default function Stage0Intro() {
 
               <div style={al.divider} />
 
-              <div style={al.inputWrap}>
-                <label style={al.inputLabel}>Team Name</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Team Alpha"
-                  value={teamInput}
-                  onChange={e => { setTeamInput(e.target.value); setTeamError(false); }}
-                  onKeyDown={e => e.key === "Enter" && handleTakeOwnership()}
-                  style={{ ...al.input, borderColor: teamError ? T.red : T.border }}
-                  autoFocus
-                />
-                {teamError && <span style={al.inputErr}>Team name is required.</span>}
-              </div>
+              {/* ── Facilitator mode: create session ── */}
+              {facMode ? (
+                <div style={{ display:"flex", flexDirection:"column", gap:12 }}>
+                  <div style={{ fontSize:12, color:T.sub, lineHeight:1.6 }}>
+                    Generate a session code and share it with all teams. Each team enters it when they start.
+                  </div>
+                  {genCode ? (
+                    <div style={{ background:"#0F172A", borderRadius:10, padding:"18px 20px", textAlign:"center" }}>
+                      <div style={{ color:"rgba(255,255,255,0.45)", fontSize:10, fontFamily:T.mono, textTransform:"uppercase", letterSpacing:"0.1em", marginBottom:8 }}>
+                        Session Code — write this on the board
+                      </div>
+                      <div style={{ color:"#3FB950", fontSize:36, fontWeight:900, fontFamily:T.mono, letterSpacing:"0.15em" }}>
+                        {genCode}
+                      </div>
+                      <div style={{ color:"rgba(255,255,255,0.35)", fontSize:11, marginTop:8, fontFamily:T.mono }}>
+                        All teams enter this code when they start
+                      </div>
+                    </div>
+                  ) : (
+                    <button onClick={handleCreateSession} disabled={codeCreating}
+                      style={{ ...al.btn, background: codeCreating ? T.muted : "#0F172A", cursor: codeCreating ? "wait" : "pointer" }}>
+                      {codeCreating ? "Generating…" : "Generate Session Code"}
+                    </button>
+                  )}
+                  <button onClick={() => setFacMode(false)}
+                    style={{ background:"none", border:"none", color:T.sub, fontSize:12, cursor:"pointer", textDecoration:"underline", alignSelf:"flex-start" }}>
+                    ← Back to team join
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {/* Session code input (only shown when Firebase connected) */}
+                  {connected && (
+                    <div style={al.inputWrap}>
+                      <label style={al.inputLabel}>Session Code</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. DELTA7"
+                        value={codeInput}
+                        onChange={e => { setCodeInput(e.target.value.toUpperCase()); setCodeError(""); }}
+                        style={{ ...al.input, borderColor: codeError ? T.red : T.border, fontFamily:T.mono, letterSpacing:"0.15em", fontSize:16, fontWeight:700 }}
+                        maxLength={6}
+                      />
+                      {codeError && <span style={al.inputErr}>{codeError}</span>}
+                    </div>
+                  )}
 
-              <button
-                onClick={handleTakeOwnership}
-                disabled={loading}
-                style={{ ...al.btn, background: loading ? T.muted : T.red, cursor: loading ? "wait" : "pointer" }}
-              >
-                {loading ? "Assigning…" : "Take Ownership"}
-                {!loading && <ChevronRight />}
-              </button>
+                  {/* Team name */}
+                  <div style={al.inputWrap}>
+                    <label style={al.inputLabel}>Team Name</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Team Alpha"
+                      value={teamInput}
+                      onChange={e => { setTeamInput(e.target.value); setTeamError(""); }}
+                      onKeyDown={e => e.key === "Enter" && handleTakeOwnership()}
+                      style={{ ...al.input, borderColor: teamError ? T.red : T.border }}
+                      autoFocus={!connected}
+                    />
+                    {teamError && <span style={al.inputErr}>{teamError}</span>}
+                  </div>
+
+                  <button onClick={handleTakeOwnership} disabled={loading}
+                    style={{ ...al.btn, background: loading ? T.muted : T.red, cursor: loading ? "wait" : "pointer" }}>
+                    {loading ? "Joining…" : "Take Ownership"}
+                    {!loading && <ChevronRight />}
+                  </button>
+
+                  {connected && (
+                    <button onClick={() => setFacMode(true)}
+                      style={{ background:"none", border:"none", color:T.sub, fontSize:11, cursor:"pointer", textDecoration:"underline", alignSelf:"flex-start" }}>
+                      I'm the facilitator — create a session
+                    </button>
+                  )}
+                </>
+              )}
 
               <div style={al.disclaimer}>
                 <AlertIcon size={12} />
-                Timer starts immediately · Each mistake costs −90 seconds
+                Timer starts immediately · Each mistake costs −10 seconds
               </div>
             </div>
           </div>

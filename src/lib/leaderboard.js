@@ -1,38 +1,77 @@
 /**
- * leaderboard.js — real-time multi-team scoring via Firebase Realtime Database
+ * leaderboard.js — session-based real-time scoring via Firebase Realtime Database
  *
- * SETUP (one-time, ~2 minutes):
- *   1. Go to https://console.firebase.google.com → Create project
- *   2. Build → Realtime Database → Create database → Start in TEST mode
- *   3. Copy the database URL (e.g. https://your-project-default-rtdb.firebaseio.com)
- *   4. Create a file  acmecorp-game/.env.local  with this line:
- *        VITE_FIREBASE_URL=https://your-project-default-rtdb.firebaseio.com
- *   5. Restart the dev server (`npm run dev`)
+ * HOW SESSIONS WORK:
+ *  1. Facilitator opens the game → clicks "Create Session" → gets a 6-char code (e.g. DELTA7)
+ *  2. Facilitator writes/projects that code for all teams to see
+ *  3. Each team opens the game → enters the session code + their team name → plays
+ *  4. Scores are saved under /sessions/DELTA7/teams/TeamName (PUT = overwrites, no duplicates)
+ *  5. All teams in the same session see the live leaderboard updating every 3s
  *
- * Without .env.local the leaderboard falls back to simulated local scores — game works fine.
+ * SETUP: Add  VITE_FIREBASE_URL=https://your-project-default-rtdb.firebaseio.com  to Vercel env vars
  */
 
 const BASE = import.meta.env.VITE_FIREBASE_URL ?? null;
 
-/** POST this team's final score. Called once when Stage 7 finishes. */
-export async function submitScore({ teamName, score, accuracy, timeLeft, errors }) {
+/** Generate a random 6-char session code */
+export function generateSessionCode() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no confusable chars (0/O, 1/I)
+  return Array.from({ length: 6 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+}
+
+/** Create a session in Firebase (facilitator only) */
+export async function createSession(code) {
   if (!BASE) return false;
-  const key = encodeURIComponent(teamName.trim().replace(/\s+/g, "_"));
   try {
-    await fetch(`${BASE}/scores/${key}.json`, {
-      method:  "PUT",
+    await fetch(`${BASE}/sessions/${code}.json`, {
+      method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ teamName, score, accuracy, timeLeft, errors, ts: Date.now() }),
+      body: JSON.stringify({ created: Date.now(), active: true }),
     });
     return true;
   } catch { return false; }
 }
 
-/** GET all teams' scores, sorted highest first. Returns null if not connected. */
-export async function fetchScores() {
-  if (!BASE) return null;
+/** Check if a session code exists */
+export async function sessionExists(code) {
+  if (!BASE) return true; // offline mode — always allow
   try {
-    const res  = await fetch(`${BASE}/scores.json`);
+    const res  = await fetch(`${BASE}/sessions/${code}.json`);
+    const data = await res.json();
+    return data !== null;
+  } catch { return false; }
+}
+
+/**
+ * Submit a team's final score to a session.
+ * Using PUT with teamName as key means re-submitting overwrites — no duplicates.
+ */
+export async function submitScore({ sessionCode, teamName, score, accuracyPts, timePts, errors, timeLeft }) {
+  if (!BASE) return false;
+  const key = teamName.trim().toLowerCase().replace(/\s+/g, "_").replace(/[^a-z0-9_]/g, "");
+  try {
+    await fetch(`${BASE}/sessions/${sessionCode}/teams/${key}.json`, {
+      method:  "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        teamName,
+        score,
+        accuracyPts,
+        timePts,
+        errors,
+        timeLeft,
+        submittedAt: Date.now(),
+      }),
+    });
+    return true;
+  } catch { return false; }
+}
+
+/** Fetch all teams in a session, sorted by score descending */
+export async function fetchSessionScores(sessionCode) {
+  if (!BASE || !sessionCode) return null;
+  try {
+    const res  = await fetch(`${BASE}/sessions/${sessionCode}/teams.json`);
     const data = await res.json();
     if (!data || typeof data !== "object") return [];
     return Object.values(data)
@@ -41,5 +80,4 @@ export async function fetchScores() {
   } catch { return null; }
 }
 
-/** Returns true when a Firebase URL is configured. */
 export const isConnected = () => Boolean(BASE);
