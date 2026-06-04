@@ -345,9 +345,12 @@ export default function Stage7Boss() {
                 <pre style={S.queryCode}>{QUERY}</pre>
               </div>
 
+              {/* Only show your team's progress — no fake rivals */}
               <div style={S.raceBars}>
-                <div style={S.raceRow}>
-                  <div style={S.raceTeamName}><span style={{ color:T.green, fontWeight:700 }}>▶ {displayName}</span></div>
+                <div style={{ ...S.raceRow, padding:"16px 20px" }}>
+                  <div style={{ ...S.raceTeamName, fontSize:14, fontWeight:700, color:T.green }}>
+                    ▶ {displayName}
+                  </div>
                   <div style={S.raceBarWrap}>
                     <div style={{ ...S.raceBarFill, width:`${myProgress}%`,
                       background: issues.some(i=>i.severity==="error")
@@ -356,18 +359,8 @@ export default function Stage7Boss() {
                       transition:"width 0.1s linear",
                     }} />
                   </div>
-                  <div style={S.racePercent}>{myProgress}%</div>
+                  <div style={{ ...S.racePercent, fontSize:18, fontWeight:800, color:T.text }}>{myProgress}%</div>
                 </div>
-                {RIVAL_TEAMS.map(team => (
-                  <div key={team.id} style={S.raceRow}>
-                    <div style={S.raceTeamName}><span style={{ color:team.color }}>{team.name}</span></div>
-                    <div style={S.raceBarWrap}>
-                      <div style={{ ...S.raceBarFill, width:`${rivalProgress[team.id]||0}%`,
-                        background:team.color, opacity:0.5, transition:"width 0.1s linear" }} />
-                    </div>
-                    <div style={{ ...S.racePercent, color:team.color }}>{Math.round(rivalProgress[team.id]||0)}%</div>
-                  </div>
-                ))}
               </div>
 
               {issues.length > 0 && (
