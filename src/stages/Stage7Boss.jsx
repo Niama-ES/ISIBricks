@@ -406,26 +406,42 @@ export default function Stage7Boss() {
       </div>{/* /layout */}
 
       {/* ══ PROFESSIONAL FULL-SCREEN RESULTS ══ */}
-      {phase === "results" && results && (() => {
-        const list = (liveScores ?? results).map((t, i) => ({
-          ...t, isMe: t.key === MY_TEAM_KEY || t.teamName === displayName, pos: i,
+      {phase === "results" && (() => {
+        // ONLY use real Firebase teams (have teamName field). If offline, show just current team.
+        const realTeams = liveScores
+          ? liveScores.filter(t => t && t.teamName)           // Firebase real teams only
+          : [{ teamName: displayName, score: finalScore,
+               accuracyPts: Math.max(0, 60 - totalErrors * 5),
+               timePts: Math.round((timeLeft / 600) * 40) }]; // offline: just my team
+
+        const list = realTeams.map((t, i) => ({
+          ...t, isMe: t.teamName === displayName, pos: i,
         }));
-        const me = list.find(t => t.isMe) ?? { score: finalScore, pos: rank - 1 };
+
+        const me = list.find(t => t.isMe) ?? { teamName: displayName, score: finalScore, pos: 0 };
         const myRankNum = me.pos + 1;
         const maxScore  = list[0]?.score || 100;
-        const top3      = list.slice(0, 3);
-        const podiumOrder   = [1, 0, 2];
-        const podiumHeights = [120, 160, 90];
-        const podiumColors  = ["#94A3B8","#F59E0B","#CD7F32"];
-        const podiumBg      = ["#F1F5F9","#FFFBEB","#FDF4EE"];
+        const n = list.length; // real number of teams
+
+        // Podium: only show as many entries as we actually have
+        const podiumSlots  = Math.min(n, 3);
+        // Visual order: 2nd left, 1st center, 3rd right — only if ≥2 teams
+        const podiumOrder  = podiumSlots === 1 ? [0]
+          : podiumSlots === 2 ? [1, 0]
+          : [1, 0, 2];
+        const podiumH = [140, 180, 110]; // heights: silver, gold, bronze
+        const podiumColors = ["#F59E0B", "#94A3B8", "#CD7F32"]; // gold, silver, bronze
+        const medals = ["🥇","🥈","🥉"];
+
+        const rankColor = ["#F59E0B","#94A3B8","#CD7F32"];
 
         return (
           <div style={S.fullScreen}>
 
-            {/* Header bar */}
+            {/* ── TOP HEADER ── */}
             <div style={S.resultsHeader}>
               <div style={S.resultsHeaderLeft}>
-                <img src="/acmecorp-logo.png" alt="" style={{ width:26,height:26,objectFit:"contain" }} />
+                <img src="/acmecorp-logo.png" alt="" style={{width:26,height:26,objectFit:"contain"}}/>
                 <span style={S.resultsHeaderBrand}>ISIbricks · Delta Lake Adventure</span>
               </div>
               <div style={S.resultsHeaderCenter}>
@@ -433,22 +449,30 @@ export default function Stage7Boss() {
               </div>
               <div style={S.resultsHeaderRight}>
                 {backendOn
-                  ? <span style={S.livePill}>● Live</span>
+                  ? <span style={S.livePill}>● Live · {list.length} team{list.length!==1?"s":""}</span>
                   : <span style={{...S.livePill,background:T.bg,color:T.muted,border:`1px solid ${T.border}`}}>Offline</span>}
               </div>
             </div>
 
-            {/* Your result banner */}
-            <div style={{...S.myBanner,
-              background: myRankNum===1 ? "linear-gradient(90deg,#0B4D2E,#16A34A)"
-                : myRankNum===2 ? "linear-gradient(90deg,#1E3A5F,#0052CC)"
-                : "linear-gradient(90deg,#1E293B,#334155)",
+            {/* ── YOUR RESULT BANNER ── */}
+            <div style={{
+              ...S.myBanner,
+              background: myRankNum===1
+                ? "linear-gradient(100deg,#064E3B 0%,#065F46 50%,#0B7A4A 100%)"
+                : myRankNum===2
+                ? "linear-gradient(100deg,#1E3A5F 0%,#1e40af 100%)"
+                : "linear-gradient(100deg,#1E293B 0%,#334155 100%)",
             }}>
+              {/* Delta watermark */}
+              <svg width="180" height="180" viewBox="0 0 13 13" fill="none"
+                style={{position:"absolute",right:220,top:"50%",transform:"translateY(-50%)",opacity:0.06,pointerEvents:"none"}}>
+                <path d="M6.5 1L12.5 11.5H.5L6.5 1Z" fill="white"/>
+              </svg>
               <div style={S.myBannerLeft}>
-                <span style={S.myBannerRank}>
+                <div style={{fontSize:52,lineHeight:1}}>
                   {myRankNum===1?"🏆":myRankNum===2?"🥈":myRankNum===3?"🥉":`#${myRankNum}`}
-                </span>
-                <div>
+                </div>
+                <div style={{display:"flex",flexDirection:"column",gap:6}}>
                   <div style={S.myBannerName}>{displayName}</div>
                   <div style={S.myBannerMsg}>
                     {myRankNum===1 && "Perfect pipeline — exactly how Delta Lake is meant to work"}
@@ -464,74 +488,134 @@ export default function Stage7Boss() {
               </div>
             </div>
 
-            {/* Body */}
+            {/* ── BODY ── */}
             <div style={S.resultsBody}>
 
-              {/* Podium */}
-              {top3.length >= 2 && (
-                <div style={S.podiumWrap}>
-                  <div style={S.podiumTitle}>Top 3</div>
-                  <div style={S.podiumStage}>
-                    {podiumOrder.map(idx => {
-                      const team = top3[idx]; if (!team) return null;
-                      return (
-                        <div key={team.teamName} style={{display:"flex",flexDirection:"column",alignItems:"center",gap:8}}>
-                          <div style={{width:48,height:48,borderRadius:"50%",background:podiumColors[idx],display:"flex",alignItems:"center",justifyContent:"center",fontSize:22,boxShadow:`0 4px 16px ${podiumColors[idx]}55`}}>
-                            {idx===0?"🥇":idx===1?"🥈":"🥉"}
-                          </div>
-                          <div style={{fontSize:12,fontWeight:700,color:T.text,textAlign:"center",maxWidth:90,wordBreak:"break-word"}}>
-                            {team.teamName}{team.isMe&&<span style={S.youBadge}>YOU</span>}
-                          </div>
-                          <div style={{fontSize:14,fontWeight:800,color:podiumColors[idx],fontFamily:T.mono}}>{team.score} pts</div>
-                          <div style={{width:80,height:podiumHeights[idx],background:podiumBg[idx],border:`2px solid ${podiumColors[idx]}55`,borderRadius:"8px 8px 0 0",display:"flex",alignItems:"center",justifyContent:"center",fontSize:22,fontWeight:900,color:podiumColors[idx]}}>
-                            {idx+1}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+              {/* ── PODIUM — adapts to actual number of teams ── */}
+              <div style={S.podiumWrap}>
+                <div style={S.podiumTitle}>
+                  {n === 1 ? "Your Result" : `Top ${Math.min(n, 3)}`}
                 </div>
-              )}
 
-              {/* Full rankings table */}
+                <div style={{...S.podiumStage, justifyContent: n===1?"center":n===2?"center":"center"}}>
+                  {podiumOrder.map(pos => {
+                    const team = list[pos];
+                    if (!team) return null;
+                    const isFirst  = pos === 0;
+                    const isSecond = pos === 1;
+                    const height   = isFirst ? 170 : isSecond ? 130 : 100;
+                    const color    = isFirst ? "#F59E0B" : isSecond ? "#94A3B8" : "#CD7F32";
+                    const bg       = isFirst ? "#FFFBEB" : isSecond ? "#F8FAFC" : "#FDF4EE";
+                    return (
+                      <div key={team.teamName} style={{display:"flex",flexDirection:"column",alignItems:"center",gap:10,minWidth:100}}>
+                        {/* Avatar circle */}
+                        <div style={{
+                          width:56, height:56, borderRadius:"50%",
+                          background:`linear-gradient(135deg,${color},${color}bb)`,
+                          display:"flex",alignItems:"center",justifyContent:"center",
+                          fontSize:26, boxShadow:`0 6px 20px ${color}44`,
+                          border:`3px solid ${color}`,
+                        }}>{medals[pos]}</div>
+                        {/* Name */}
+                        <div style={{fontSize:13,fontWeight:700,color:T.text,textAlign:"center",maxWidth:100,wordBreak:"break-word",lineHeight:1.3}}>
+                          {team.teamName}
+                          {team.isMe && <div style={{...S.youBadge,display:"inline-block",marginLeft:4}}>YOU</div>}
+                        </div>
+                        {/* Score */}
+                        <div style={{fontSize:16,fontWeight:900,color:color,fontFamily:T.mono}}>
+                          {team.score} pts
+                        </div>
+                        {/* Block */}
+                        <div style={{
+                          width:96, height,
+                          background:bg,
+                          border:`2px solid ${color}44`,
+                          borderRadius:"10px 10px 0 0",
+                          display:"flex",alignItems:"center",justifyContent:"center",
+                          fontSize:32,fontWeight:900,color,
+                        }}>{pos+1}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* ── RANKINGS TABLE ── */}
               <div style={S.rankTable}>
                 <div style={S.rankTableTitle}>
-                  Full Rankings
-                  {backendOn && <span style={{fontSize:11,fontWeight:400,color:T.muted,marginLeft:8}}>· updates every 3s</span>}
+                  Rankings
+                  {backendOn && <span style={{fontSize:11,fontWeight:400,color:T.muted,marginLeft:8,fontFamily:T.mono}}>updates every 3s</span>}
                 </div>
+
+                {/* Header */}
                 <div style={S.rankTableHead}>
-                  <span style={{width:44,textAlign:"center"}}>#</span>
+                  <span style={{width:52,textAlign:"center"}}>#</span>
                   <span style={{flex:1}}>Team</span>
-                  <span style={{width:90,textAlign:"right",fontSize:10}}>ACCURACY</span>
-                  <span style={{width:80,textAlign:"right",fontSize:10}}>TIME</span>
-                  <span style={{width:70,textAlign:"right"}}>SCORE</span>
+                  <span style={{width:100,textAlign:"right"}}>Accuracy</span>
+                  <span style={{width:80, textAlign:"right"}}>Time</span>
+                  <span style={{width:80, textAlign:"right"}}>Score</span>
                 </div>
-                {list.map((team, i) => (
-                  <div key={team.teamName+i} style={{
-                    ...S.rankRow,
-                    background:  team.isMe ? T.blueBg : i%2===0 ? T.white : T.bg,
-                    borderLeft:  `3px solid ${team.isMe ? T.blue : "transparent"}`,
-                    fontWeight:  team.isMe ? 700 : 400,
-                  }}>
-                    <span style={{...S.rankNum,color:i===0?"#F59E0B":i===1?"#94A3B8":i===2?"#CD7F32":T.muted}}>
-                      {i===0?"🥇":i===1?"🥈":i===2?"🥉":`${i+1}`}
-                    </span>
-                    <div style={{flex:1,display:"flex",flexDirection:"column",gap:4}}>
-                      <div style={{display:"flex",alignItems:"center",gap:8}}>
-                        <span style={{color:team.isMe?T.blue:T.text}}>{team.teamName}</span>
-                        {team.isMe&&<span style={S.youBadge}>YOU</span>}
+
+                {/* Rows — exactly as many as real teams */}
+                {list.map((team, i) => {
+                  const pct = Math.round((team.score / maxScore) * 100);
+                  return (
+                    <div key={team.teamName} style={{
+                      ...S.rankRow,
+                      background:  team.isMe ? "#EFF6FF" : i%2===0 ? T.white : "#FAFBFC",
+                      borderLeft:  `4px solid ${team.isMe ? T.blue : "transparent"}`,
+                    }}>
+                      {/* Rank */}
+                      <div style={{width:52,textAlign:"center",flexShrink:0}}>
+                        {i<3
+                          ? <span style={{fontSize:20}}>{medals[i]}</span>
+                          : <span style={{fontSize:14,fontWeight:700,color:T.muted,fontFamily:T.mono}}>{i+1}</span>}
                       </div>
-                      <div style={{height:4,background:"#E8EBF0",borderRadius:2,overflow:"hidden",maxWidth:180}}>
-                        <div style={{height:"100%",width:`${Math.round((team.score/maxScore)*100)}%`,background:team.isMe?T.blue:"#CBD5E1",borderRadius:2,transition:"width 1s ease-out"}} />
+
+                      {/* Name + bar */}
+                      <div style={{flex:1,display:"flex",flexDirection:"column",gap:5}}>
+                        <div style={{display:"flex",alignItems:"center",gap:8}}>
+                          <span style={{fontSize:14,fontWeight:team.isMe?700:500,color:team.isMe?T.blue:T.text}}>
+                            {team.teamName}
+                          </span>
+                          {team.isMe && <span style={S.youBadge}>YOU</span>}
+                        </div>
+                        <div style={{height:5,background:"#E8EBF0",borderRadius:3,overflow:"hidden",maxWidth:260}}>
+                          <div style={{
+                            height:"100%",width:`${pct}%`,borderRadius:3,
+                            background:team.isMe ? T.blue : i===0?"#F59E0B":i===1?"#94A3B8":i===2?"#CD7F32":"#CBD5E1",
+                            transition:"width 1.2s cubic-bezier(0.4,0,0.2,1)"
+                          }}/>
+                        </div>
+                      </div>
+
+                      {/* Accuracy */}
+                      <div style={{width:100,textAlign:"right"}}>
+                        {team.accuracyPts != null
+                          ? <><span style={{fontSize:15,fontWeight:700,fontFamily:T.mono,color:T.text}}>{team.accuracyPts}</span><span style={{fontSize:11,color:T.muted}}> pts</span></>
+                          : <span style={{color:T.muted,fontFamily:T.mono,fontSize:13}}>—</span>}
+                      </div>
+
+                      {/* Time */}
+                      <div style={{width:80,textAlign:"right"}}>
+                        {team.timePts != null
+                          ? <><span style={{fontSize:15,fontWeight:700,fontFamily:T.mono,color:T.text}}>{team.timePts}</span><span style={{fontSize:11,color:T.muted}}> pts</span></>
+                          : <span style={{color:T.muted,fontFamily:T.mono,fontSize:13}}>—</span>}
+                      </div>
+
+                      {/* Total */}
+                      <div style={{width:80,textAlign:"right"}}>
+                        <span style={{fontSize:20,fontWeight:900,fontFamily:T.mono,color:team.isMe?T.blue:i===0?"#F59E0B":T.text}}>
+                          {team.score}
+                        </span>
                       </div>
                     </div>
-                    <span style={{width:90,textAlign:"right",fontSize:12,fontFamily:T.mono,color:T.muted}}>{team.accuracyPts??"-"} pts</span>
-                    <span style={{width:80,textAlign:"right",fontSize:12,fontFamily:T.mono,color:T.muted}}>{team.timePts??"-"} pts</span>
-                    <span style={{width:70,textAlign:"right",fontSize:16,fontWeight:800,fontFamily:T.mono,color:team.isMe?T.blue:T.text}}>{team.score}</span>
-                  </div>
-                ))}
-                <div style={{padding:"10px 16px",fontSize:11,color:T.muted,fontFamily:T.mono,borderTop:`1px solid ${T.border}`}}>
-                  Score = accuracy (max 60 pts) + time remaining (max 40 pts) · max 100 pts
+                  );
+                })}
+
+                {/* Footer note */}
+                <div style={{padding:"10px 20px",fontSize:11,color:T.muted,fontFamily:T.mono,borderTop:`1px solid ${T.border}`,background:"#FAFBFC"}}>
+                  Score = accuracy pts (max 60) + time pts (max 40) · total max 100
                 </div>
               </div>
             </div>
@@ -655,44 +739,42 @@ const S = {
   issueRow:    { padding:"8px 12px", borderRadius:6, border:"1px solid", fontSize:12, fontFamily:T.mono, display:"flex", alignItems:"center", gap:8 },
 
   // ── PROFESSIONAL FULL-SCREEN RESULTS ──────────────────────────
-  fullScreen:    { position:"fixed", inset:0, zIndex:700, display:"flex", flexDirection:"column", background:T.bg, overflowY:"auto", animation:"fadeIn 0.35s ease-out" },
+  fullScreen:    { position:"fixed", inset:0, zIndex:700, display:"flex", flexDirection:"column", background:"#F0F4F8", overflowY:"auto", animation:"fadeIn 0.4s ease-out" },
 
-  // Header bar
-  resultsHeader:      { display:"flex", alignItems:"center", padding:"14px 28px", background:T.white, borderBottom:`1px solid ${T.border}`, gap:16, flexShrink:0 },
+  // Header
+  resultsHeader:      { display:"flex", alignItems:"center", padding:"13px 32px", background:T.white, borderBottom:`1px solid ${T.border}`, gap:16, flexShrink:0, boxShadow:"0 1px 4px rgba(0,0,0,0.06)" },
   resultsHeaderLeft:  { display:"flex", alignItems:"center", gap:10, flex:1 },
   resultsHeaderBrand: { fontSize:13, fontWeight:600, color:T.sub },
   resultsHeaderCenter:{ flex:1, display:"flex", justifyContent:"center" },
   resultsHeaderRight: { flex:1, display:"flex", justifyContent:"flex-end" },
-  sessionBadge: { background:"#EEF2FF", color:"#4338CA", border:"1px solid #C7D2FE", borderRadius:20, padding:"4px 14px", fontSize:11, fontWeight:700, fontFamily:T.mono, letterSpacing:"0.1em" },
+  sessionBadge: { background:"#EEF2FF", color:"#4338CA", border:"1px solid #C7D2FE", borderRadius:20, padding:"4px 16px", fontSize:11, fontWeight:700, fontFamily:T.mono, letterSpacing:"0.12em" },
   livePill:     { background:T.greenBg, color:T.green, border:`1px solid ${T.greenBd}`, borderRadius:20, padding:"4px 14px", fontSize:11, fontWeight:700, fontFamily:T.mono },
 
-  // Your result banner
-  myBanner:       { display:"flex", alignItems:"center", justifyContent:"space-between", padding:"24px 36px", flexShrink:0 },
-  myBannerLeft:   { display:"flex", alignItems:"center", gap:20 },
-  myBannerRank:   { fontSize:40, lineHeight:1 },
-  myBannerName:   { fontSize:24, fontWeight:900, color:"#fff", letterSpacing:"-0.025em" },
-  myBannerMsg:    { fontSize:13, color:"rgba(255,255,255,0.6)", marginTop:4 },
-  myBannerScore:  { textAlign:"right" },
-  myBannerScoreNum:{ fontSize:56, fontWeight:900, color:"#fff", fontFamily:T.mono, letterSpacing:"-0.04em", lineHeight:1 },
+  // My result banner
+  myBanner:        { display:"flex", alignItems:"center", justifyContent:"space-between", padding:"28px 40px", flexShrink:0, position:"relative", overflow:"hidden" },
+  myBannerLeft:    { display:"flex", alignItems:"center", gap:24, zIndex:1 },
+  myBannerName:    { fontSize:28, fontWeight:900, color:"#fff", letterSpacing:"-0.03em", lineHeight:1.1 },
+  myBannerMsg:     { fontSize:13, color:"rgba(255,255,255,0.6)", lineHeight:1.5 },
+  myBannerScore:   { textAlign:"right", zIndex:1 },
+  myBannerScoreNum:{ fontSize:64, fontWeight:900, color:"#fff", fontFamily:T.mono, letterSpacing:"-0.04em", lineHeight:1 },
   myBannerScoreLbl:{ fontSize:13, color:"rgba(255,255,255,0.4)", fontFamily:T.mono },
 
-  // Body
-  resultsBody: { display:"grid", gridTemplateColumns:"280px 1fr", gap:24, padding:"24px 28px", flex:1 },
+  // Body — two-column: podium left, table right
+  resultsBody: { display:"grid", gridTemplateColumns:"300px 1fr", gap:20, padding:"20px 28px", flex:1, alignItems:"start" },
 
-  // Podium
-  podiumWrap:  { background:T.white, border:`1px solid ${T.border}`, borderRadius:16, padding:"20px 16px", display:"flex", flexDirection:"column", gap:16, alignSelf:"flex-start" },
-  podiumTitle: { fontSize:11, fontWeight:700, color:T.muted, textTransform:"uppercase", letterSpacing:"0.1em", fontFamily:T.mono },
-  podiumStage: { display:"flex", alignItems:"flex-end", justifyContent:"center", gap:8 },
+  // Podium card
+  podiumWrap:  { background:T.white, borderRadius:16, padding:"20px 16px 0", display:"flex", flexDirection:"column", gap:14, boxShadow:"0 2px 12px rgba(0,0,0,0.07)", border:`1px solid ${T.border}`, overflow:"hidden" },
+  podiumTitle: { fontSize:10, fontWeight:700, color:T.muted, textTransform:"uppercase", letterSpacing:"0.12em", fontFamily:T.mono },
+  podiumStage: { display:"flex", alignItems:"flex-end", justifyContent:"center", gap:12 },
 
   // Rankings table
-  rankTable:     { background:T.white, border:`1px solid ${T.border}`, borderRadius:16, overflow:"hidden", display:"flex", flexDirection:"column" },
-  rankTableTitle:{ padding:"16px 20px", fontSize:16, fontWeight:800, color:T.text, borderBottom:`1px solid ${T.border}`, display:"flex", alignItems:"center" },
-  rankTableHead: { display:"flex", alignItems:"center", gap:12, padding:"10px 16px", background:T.bg, borderBottom:`1px solid ${T.border}`, fontSize:10, fontWeight:700, color:T.muted, textTransform:"uppercase", letterSpacing:"0.07em", fontFamily:T.mono },
-  rankRow:       { display:"flex", alignItems:"center", gap:12, padding:"12px 16px", borderBottom:`1px solid ${T.border}`, transition:"background 0.15s" },
-  rankNum:       { width:44, textAlign:"center", fontSize:14, flexShrink:0 },
+  rankTable:     { background:T.white, borderRadius:16, overflow:"hidden", display:"flex", flexDirection:"column", boxShadow:"0 2px 12px rgba(0,0,0,0.07)", border:`1px solid ${T.border}` },
+  rankTableTitle:{ padding:"16px 24px", fontSize:17, fontWeight:800, color:T.text, borderBottom:`1px solid ${T.border}`, display:"flex", alignItems:"center", letterSpacing:"-0.01em" },
+  rankTableHead: { display:"flex", alignItems:"center", padding:"9px 20px", background:"#F8FAFC", borderBottom:`1px solid ${T.border}`, fontSize:10, fontWeight:700, color:T.muted, textTransform:"uppercase", letterSpacing:"0.08em", fontFamily:T.mono },
+  rankRow:       { display:"flex", alignItems:"center", padding:"14px 20px", borderBottom:`1px solid ${T.border}`, transition:"background 0.12s", gap:0 },
 
   youBadge:   { fontSize:9, fontWeight:700, background:T.blue, color:"#fff", borderRadius:4, padding:"2px 6px", letterSpacing:"0.05em" },
-  rfooter:    { padding:"12px 28px", fontSize:11, color:T.muted, fontFamily:T.mono, background:T.white, borderTop:`1px solid ${T.border}`, flexShrink:0 },
+  rfooter:    { padding:"12px 32px", fontSize:11, color:T.muted, fontFamily:T.mono, background:T.white, borderTop:`1px solid ${T.border}`, flexShrink:0 },
 
   // Footer
   footer:     { display:"flex", alignItems:"center", gap:8, padding:"12px 24px 14px", borderTop:`1px solid ${T.border}`, flexShrink:0, marginTop:"auto" },
