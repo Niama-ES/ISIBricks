@@ -491,12 +491,14 @@ export default function Stage1Collect() {
                     <div style={s.flipBackIcon}><DeltaTriIcon /></div>
                     <span style={s.flipBackTag}>Delta Lake Concept</span>
                   </div>
-                  <div style={s.flipBackTitle}>Auto Loader</div>
-                  <div style={s.flipBackCode}>.format("cloudFiles")</div>
+                  <div style={s.flipBackTitle}>Delta Table & Transaction Log</div>
+                  <div style={s.flipBackCode}>_delta_log/ · 00000000000000000001.json</div>
                   <p style={s.flipBackText}>
-                    Monitors a cloud directory and ingests <em style={{ color: "#fff" }}>only new files</em> on each run,
-                    tracking progress in a checkpoint — no duplicates, no manual loops.
-                    The 5 scattered files you found simulate exactly this problem at scale.
+                    Every Delta table has a <em style={{ color: "#fff" }}>_delta_log/</em> folder.
+                    Each write — INSERT, DELETE, UPDATE — appends a JSON entry to that log.
+                    The log is the source of truth: Delta reads it to reconstruct the table state,
+                    enable time travel, and guarantee ACID. The 5 files you staged became
+                    version <em style={{ color: "#fff" }}>v1</em> of your Delta table.
                   </p>
                 </div>
 

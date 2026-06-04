@@ -600,13 +600,14 @@ export default function Stage4ACID() {
                     <div style={s.flipBackIcon}><DeltaTriIcon /></div>
                     <span style={s.flipBackTag}>Delta Lake Concept</span>
                   </div>
-                  <div style={s.flipBackTitle}>Atomicity</div>
-                  <div style={s.flipBackCode}>ROLLBACK on conflict</div>
+                  <div style={s.flipBackTitle}>ACID Transactions</div>
+                  <div style={s.flipBackCode}>Atomicity · Consistency · Isolation · Durability</div>
                   <p style={s.flipBackText}>
-                    Delta Lake uses optimistic concurrency control. Every write checks for conflicts —
-                    schema changes, concurrent merges, stale snapshots — and automatically rolls back
-                    rather than committing a partial or corrupted state.
-                    That's the <em style={{ color: "#fff" }}>A</em> in ACID: all-or-nothing.
+                    <em style={{ color:"#fff" }}>A</em>tomicity — a write is all-or-nothing: if interrupted, it rolls back.{" "}
+                    <em style={{ color:"#fff" }}>C</em>onsistency — only valid states are committed.{" "}
+                    <em style={{ color:"#fff" }}>I</em>solation — concurrent writers don't corrupt each other (optimistic concurrency control).{" "}
+                    <em style={{ color:"#fff" }}>D</em>urability — once committed, data survives failures.
+                    Delta Lake guarantees all four on top of plain Parquet files.
                   </p>
                 </div>
               </div>

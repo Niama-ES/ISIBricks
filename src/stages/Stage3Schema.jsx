@@ -405,14 +405,15 @@ export default function Stage3Schema() {
                     <div style={s.flipBackIcon}><DeltaTriIcon /></div>
                     <span style={s.flipBackTag}>Delta Lake Concept</span>
                   </div>
-                  <div style={s.flipBackTitle}>Schema Enforcement</div>
-                  <div style={s.flipBackCode}>mergeSchema = true</div>
+                  <div style={s.flipBackTitle}>Schema Evolution</div>
+                  <div style={s.flipBackCode}>ALTER TABLE orders_delta ADD COLUMN loyalty_tier STRING</div>
                   <p style={s.flipBackText}>
-                    Delta Lake validates schema on every write.{" "}
-                    <em style={{ color: "#fff" }}>mergeSchema</em> adds columns safely — old rows
-                    get NULL for new fields.{" "}
-                    <em style={{ color: "#fff" }}>overwriteSchema</em> silently removes existing
-                    columns and breaks all downstream queries.
+                    Delta Lake enforces schema by default — writes with unexpected columns are
+                    rejected. To safely add new columns, you use{" "}
+                    <em style={{ color: "#fff" }}>ALTER TABLE … ADD COLUMN</em> or set{" "}
+                    <em style={{ color: "#fff" }}>mergeSchema = true</em>. Existing rows get NULL
+                    for the new field. You just added <em style={{ color: "#fff" }}>loyalty_tier</em> and{" "}
+                    <em style={{ color: "#fff" }}>region</em> without rewriting a single existing row.
                   </p>
                 </div>
               </div>

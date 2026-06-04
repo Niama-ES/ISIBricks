@@ -515,13 +515,14 @@ export default function Stage2Clean() {
                     <div style={s.flipBackIcon}><DeltaTriIcon /></div>
                     <span style={s.flipBackTag}>Delta Lake Concept</span>
                   </div>
-                  <div style={s.flipBackTitle}>ACID DELETE</div>
-                  <div style={s.flipBackCode}>_delta_log / remove entry</div>
+                  <div style={s.flipBackTitle}>Delta Lake DELETE</div>
+                  <div style={s.flipBackCode}>DELETE FROM orders WHERE status = 'corrupted'</div>
                   <p style={s.flipBackText}>
-                    Deleting a row in Delta Lake doesn't erase it instantly — it writes a{" "}
-                    <em style={{ color: "#fff" }}>remove entry</em> to the transaction log.
-                    The old file stays on disk until VACUUM runs. That's why Time Travel
-                    still works after a DELETE.
+                    Deleting rows in Delta Lake never erases data immediately. Instead it writes
+                    a <em style={{ color: "#fff" }}>remove entry</em> to the _delta_log — the old
+                    Parquet files stay on disk. That is why Time Travel still works after a DELETE,
+                    and why VACUUM is needed later to reclaim space.
+                    The corrupted rows you removed became a <em style={{ color: "#fff" }}>soft delete</em> — invisible to queries, but recoverable.
                   </p>
                 </div>
               </div>
