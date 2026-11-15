@@ -7,6 +7,12 @@
 
 <p><em>Turning Big Data concepts into an interactive learning experience.</em></p>
 
+<p>
+  <a href="https://isi-bricks.vercel.app/">
+    <strong>Visit Live Website ↗</strong>
+  </a>
+</p>
+
 ![Big Data](https://img.shields.io/badge/Big_Data-Delta_Lake-355B82?style=flat-square)
 ![Educational Game](https://img.shields.io/badge/Project-Educational_Game-355B82?style=flat-square)
 ![Development](https://img.shields.io/badge/Development-Claude_Code-355B82?style=flat-square)
